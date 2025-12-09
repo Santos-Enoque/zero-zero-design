@@ -1,0 +1,629 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ZeroSum - macOS Native</title>
+    
+    <!-- Fonts: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Icons: Lucide -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['-apple-system', 'BlinkMacSystemFont', 'Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        mac: {
+                            window: "#F5F5F7", /* System Gray 6 - Standard macOS Window BG */
+                            sidebar: "rgba(235, 235, 240, 0.85)", 
+                            content: "#FFFFFF",
+                            divider: "#E5E5E5",
+                            text: "#1C1C1E",
+                            secondary: "#8E8E93",
+                            accent: "#007AFF",
+                            selected: "#007AFF",
+                            selectedText: "#FFFFFF",
+                        }
+                    },
+                    boxShadow: {
+                        'mac-active': '0 0 0 4px rgba(0, 122, 255, 0.3)',
+                        'mac-window': '0 20px 70px -10px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(255,255,255,0.15)',
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        body {
+            background: url('https://images.unsplash.com/photo-1621193677207-92713f5ce922?q=80&w=2070&auto=format&fit=crop') no-repeat center center fixed;
+            background-size: cover;
+            overflow: hidden;
+            user-select: none;
+            font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+        }
+
+        .app-window {
+            width: 1280px;
+            height: 850px;
+            background-color: var(--mac-window);
+            border-radius: 10px;
+            box-shadow: 0 20px 70px -10px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(255,255,255,0.15);
+            display: flex;
+            overflow: hidden;
+        }
+
+        /* Sidebar */
+        .sidebar {
+            background-color: rgba(240, 240, 245, 0.6); /* Material */
+            backdrop-filter: blur(25px);
+            border-right: 1px solid rgba(0,0,0,0.1);
+            width: 240px;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .sidebar-group-title {
+            font-size: 11px;
+            font-weight: 700;
+            color: #8E8E93;
+            padding: 8px 16px;
+            margin-top: 12px;
+            opacity: 0.8;
+        }
+        
+        .sidebar-item {
+            display: flex;
+            align-items: center;
+            padding: 5px 12px;
+            margin: 1px 10px;
+            border-radius: 5px;
+            font-size: 13px;
+            color: #1C1C1E;
+            cursor: default;
+        }
+        
+        .sidebar-item:hover { background-color: rgba(0,0,0,0.05); }
+        
+        .sidebar-item.active {
+            background-color: #007AFF; /* Native Blue Selection */
+            color: #FFF;
+            font-weight: 500;
+        }
+
+        .sidebar-item .icon { margin-right: 10px; width: 15px; height: 15px; }
+        .sidebar-item.active .icon { color: #FFF !important; } /* Force white icon on selection */
+        
+        .sidebar-balance { 
+            margin-left: auto; 
+            font-size: 12px; 
+            opacity: 0.7; 
+            font-variant-numeric: tabular-nums; 
+        }
+        .sidebar-item.active .sidebar-balance { color: #FFF; opacity: 0.9; }
+
+        /* Main Content - mimics NSView */
+        .main-content { 
+            background-color: #FFF; /* Main View BG */
+            flex: 1; 
+            display: flex; 
+            flex-direction: column; 
+        }
+
+        .toolbar {
+            height: 52px;
+            border-bottom: 1px solid #E5E5E5;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 24px;
+            background: rgba(255, 255, 255, 0.9);
+            -webkit-app-region: drag;
+        }
+
+        /* macOS UI Elements */
+        
+        /* Segmented Control */
+        .mac-segmented {
+            background: #E5E5EA;
+            border-radius: 6px;
+            padding: 2px;
+            display: flex;
+        }
+        .mac-segmented button {
+            padding: 3px 12px;
+            font-size: 13px;
+            border-radius: 5px;
+            font-weight: 500;
+            color: #1C1C1E;
+        }
+        .mac-segmented button.active {
+            background: #FFFFFF;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.12);
+        }
+
+        /* Native Button */
+        .mac-btn {
+            background: #FFFFFF;
+            border: 1px solid #D1D1D6;
+            border-radius: 5px;
+            padding: 4px 10px;
+            font-size: 13px;
+            font-weight: 500;
+            color: #1C1C1E;
+            box-shadow: 0 1px 1px rgba(0,0,0,0.05);
+        }
+        .mac-btn:active { background: #F2F2F7; }
+        .mac-btn-primary {
+            background: #007AFF;
+            border-color: #007AFF;
+            color: white;
+        }
+
+        /* Inset Grouped List (Settings/Details) */
+        .inset-group {
+            background: #FFFFFF;
+            border: 1px solid #E5E5E5;
+            border-radius: 10px;
+            overflow: hidden;
+            margin-bottom: 20px;
+        }
+        .inset-row {
+            padding: 12px 16px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid #F2F2F7;
+            font-size: 13px;
+        }
+        .inset-row:last-child { border-bottom: none; }
+        
+        /* Toggle Switch */
+        .mac-toggle {
+            width: 36px;
+            height: 20px;
+            background: #E9E9EA;
+            border-radius: 20px;
+            position: relative;
+            transition: 0.2s;
+            cursor: pointer;
+        }
+        .mac-toggle.on { background: #34C759; }
+        .mac-toggle-handle {
+            width: 16px;
+            height: 16px;
+            background: #FFF;
+            border-radius: 50%;
+            position: absolute;
+            top: 2px;
+            left: 2px;
+            box-shadow: 0 1px 2px rgba(0,0,0,0.2);
+            transition: 0.2s;
+        }
+        .mac-toggle.on .mac-toggle-handle { transform: translateX(16px); }
+
+        /* Scrollbar */
+        ::-webkit-scrollbar { width: 0px; background: transparent; } /* Hidden generally */
+        .main-scroll::-webkit-scrollbar { width: 14px; }
+        .main-scroll::-webkit-scrollbar-thumb { 
+            background-color: rgba(0,0,0,0.2); 
+            border: 4px solid rgba(0,0,0,0);
+            background-clip: padding-box;
+            border-radius: 14px;
+        }
+        
+        /* Table */
+        .mac-table th {
+            font-size: 12px;
+            font-weight: 600;
+            color: #8E8E93;
+            text-align: left;
+            padding: 8px 16px;
+            border-bottom: 1px solid #E5E5E5;
+        }
+        .mac-table td {
+            font-size: 13px;
+            padding: 10px 16px;
+            border-bottom: 1px solid #F2F2F7;
+        }
+        /* Zebra striping */
+        .mac-table tr:nth-child(even) { background-color: #FAFAFC; }
+
+    </style>
+</head>
+<body class="h-screen w-screen flex items-center justify-center text-mac-text antialiased">
+
+    <div class="app-window">
+        
+        <!-- SIDEBAR -->
+        <aside class="sidebar pt-10 pb-4">
+            <div class="absolute top-4 left-4 flex gap-2 group z-50">
+                <div class="w-3 h-3 rounded-full bg-[#FF5F57] border border-[#E0443E]"></div>
+                <div class="w-3 h-3 rounded-full bg-[#FEBC2E] border border-[#D89E24]"></div>
+                <div class="w-3 h-3 rounded-full bg-[#28C840] border border-[#1AAB29]"></div>
+            </div>
+
+            <div class="flex-1 overflow-y-auto px-0">
+                
+                <div class="sidebar-group-title">General</div>
+                <div onclick="switchView('dashboard')" id="nav-dashboard" class="sidebar-item active">
+                    <i data-lucide="layout-grid" class="icon"></i>
+                    <span>Dashboard</span>
+                </div>
+                <div onclick="switchView('budget')" id="nav-budget" class="sidebar-item">
+                    <i data-lucide="columns-2" class="icon"></i>
+                    <span>Budget</span>
+                </div>
+                <div onclick="switchView('transactions')" id="nav-transactions" class="sidebar-item">
+                    <i data-lucide="list" class="icon"></i>
+                    <span>Transactions</span>
+                </div>
+
+                <!-- Dynamic Account List -->
+                <div class="sidebar-group-title flex justify-between group">
+                    <span>Assets</span>
+                    <i data-lucide="plus" class="w-3 h-3 cursor-pointer opacity-0 group-hover:opacity-100"></i>
+                </div>
+                <div onclick="switchView('account-chase')" id="nav-account-chase" class="sidebar-item">
+                    <i data-lucide="landmark" class="icon text-blue-500"></i>
+                    <span class="truncate">Chase</span>
+                    <span class="sidebar-balance">¥450k</span>
+                </div>
+                <div onclick="switchView('account-savings')" id="nav-account-savings" class="sidebar-item">
+                    <i data-lucide="piggy-bank" class="icon text-green-500"></i>
+                    <span class="truncate">Savings</span>
+                    <span class="sidebar-balance">¥1.2M</span>
+                </div>
+
+                <div class="sidebar-group-title flex justify-between group">
+                    <span>Liabilities</span>
+                    <i data-lucide="plus" class="w-3 h-3 cursor-pointer opacity-0 group-hover:opacity-100"></i>
+                </div>
+                <div onclick="switchView('account-amex')" id="nav-account-amex" class="sidebar-item">
+                    <i data-lucide="credit-card" class="icon text-orange-500"></i>
+                    <span class="truncate">Amex Gold</span>
+                    <span class="sidebar-balance">¥85k</span>
+                </div>
+
+                <div class="mt-6 mb-2 px-4 border-t border-black/5 pt-4">
+                    <div onclick="switchView('settings')" id="nav-settings" class="sidebar-item" style="margin:0; padding-left:8px;">
+                        <i data-lucide="settings-2" class="icon text-gray-500"></i>
+                        <span>Settings</span>
+                    </div>
+                </div>
+
+            </div>
+        </aside>
+
+        <!-- MAIN CONTENT -->
+        <main class="main-content">
+            
+            <!-- Toolbar -->
+            <header class="toolbar">
+                <h1 id="view-title" class="text-lg font-semibold text-[#1C1C1E]">Dashboard</h1>
+                
+                <div class="flex items-center gap-4">
+                    <!-- View Switcher -->
+                    <div class="mac-segmented">
+                        <button class="active">Month</button>
+                        <button>Year</button>
+                    </div>
+                    <!-- Action Button -->
+                    <button class="mac-btn mac-btn-primary flex items-center gap-1">
+                        <i data-lucide="plus" class="w-3.5 h-3.5"></i> Transaction
+                    </button>
+                </div>
+            </header>
+
+            <!-- Main Scroll Area -->
+            <div class="flex-1 main-scroll overflow-y-auto bg-[#F5F5F7] p-8">
+                
+                <!-- DASHBOARD VIEW -->
+                <div id="view-dashboard" class="fade-in max-w-5xl mx-auto">
+                    
+                    <!-- Top Summary Platter (Not cards, but a grouped header) -->
+                    <div class="bg-white border border-[#E5E5E5] rounded-lg p-5 mb-8 flex divide-x divide-gray-100 shadow-sm">
+                        <div class="flex-1 px-4 first:pl-0">
+                            <div class="text-[11px] font-semibold text-gray-500 uppercase tracking-wide mb-1">Monthly Net Flow</div>
+                            <div class="text-2xl font-semibold text-gray-900">¥+65,000</div>
+                            <div class="text-xs text-gray-400 mt-1">Income vs Expenses</div>
+                        </div>
+                        <div class="flex-1 px-4">
+                            <div class="text-[11px] font-semibold text-gray-500 uppercase tracking-wide mb-1">Budget Health</div>
+                            <div class="text-2xl font-semibold text-green-600">On Track</div>
+                            <div class="w-full bg-gray-100 h-1 rounded-full mt-2 overflow-hidden">
+                                <div class="bg-green-500 h-full" style="width: 60%"></div>
+                            </div>
+                        </div>
+                        <div class="flex-1 px-4 last:pr-0">
+                            <div class="text-[11px] font-semibold text-gray-500 uppercase tracking-wide mb-1">Income Accuracy</div>
+                            <div class="text-2xl font-semibold text-gray-900">98%</div>
+                            <div class="text-xs text-green-600 mt-1 flex items-center gap-1">
+                                <i data-lucide="check-circle" class="w-3 h-3"></i> Matches Plan
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Main Chart Section -->
+                    <div class="mb-4 flex justify-between items-end">
+                        <h3 class="text-[13px] font-semibold text-gray-500 uppercase pl-2">Cash Flow Analysis</h3>
+                    </div>
+                    <div class="inset-group p-6 shadow-sm">
+                        <canvas id="mainChart" height="80"></canvas>
+                    </div>
+
+                    <!-- Recent Transactions (Inset Group) -->
+                    <div class="mb-4 flex justify-between items-end">
+                        <h3 class="text-[13px] font-semibold text-gray-500 uppercase pl-2">Recent Activity</h3>
+                    </div>
+                    <div class="inset-group shadow-sm">
+                        <div class="inset-row">
+                            <div class="flex items-center gap-3">
+                                <div class="w-8 h-8 rounded bg-blue-100 flex items-center justify-center text-blue-600"><i data-lucide="home" class="w-4 h-4"></i></div>
+                                <div>
+                                    <div class="font-medium text-gray-900">Rent Payment</div>
+                                    <div class="text-xs text-gray-500">Housing</div>
+                                </div>
+                            </div>
+                            <div class="font-medium">-¥120,000</div>
+                        </div>
+                        <div class="inset-row">
+                            <div class="flex items-center gap-3">
+                                <div class="w-8 h-8 rounded bg-orange-100 flex items-center justify-center text-orange-600"><i data-lucide="coffee" class="w-4 h-4"></i></div>
+                                <div>
+                                    <div class="font-medium text-gray-900">Starbucks</div>
+                                    <div class="text-xs text-gray-500">Dining</div>
+                                </div>
+                            </div>
+                            <div class="font-medium">-¥850</div>
+                        </div>
+                    </div>
+
+                </div>
+
+                <!-- BUDGET VIEW -->
+                <div id="view-budget" class="hidden fade-in max-w-5xl mx-auto">
+                    
+                    <!-- Zero-Sum Command Header -->
+                    <div class="bg-white border border-[#E5E5E5] rounded-lg p-6 mb-8 shadow-sm flex justify-between items-center">
+                        <div class="flex gap-12">
+                            <div>
+                                <div class="text-xs text-gray-500 uppercase font-semibold mb-1">Income</div>
+                                <div class="text-2xl font-medium text-gray-900">¥450,000</div>
+                            </div>
+                            <div>
+                                <div class="text-xs text-gray-500 uppercase font-semibold mb-1">Assigned</div>
+                                <div class="text-2xl font-medium text-gray-900">¥435,000</div>
+                            </div>
+                        </div>
+                        
+                        <!-- The "Left to Budget" Target -->
+                        <div class="flex items-center gap-4 bg-blue-50 px-5 py-3 rounded-md border border-blue-100">
+                            <div class="text-right">
+                                <div class="text-[11px] text-blue-600 font-bold uppercase">Left to Budget</div>
+                                <div class="text-2xl font-bold text-blue-600">¥15,000</div>
+                            </div>
+                            <i data-lucide="scale" class="w-6 h-6 text-blue-500"></i>
+                        </div>
+                    </div>
+
+                    <!-- Budget Table -->
+                    <div class="inset-group shadow-sm p-0">
+                        <table class="w-full mac-table">
+                            <thead>
+                                <tr>
+                                    <th class="w-1/2">Category</th>
+                                    <th class="text-right">Planned</th>
+                                    <th class="text-right">Actual</th>
+                                    <th class="text-right">Remaining</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr>
+                                    <td>
+                                        <div class="flex items-center gap-2">
+                                            <div class="w-1 h-4 bg-blue-500 rounded-full"></div>
+                                            <span class="font-medium">Housing</span>
+                                        </div>
+                                    </td>
+                                    <td class="text-right text-gray-500">¥120,000</td>
+                                    <td class="text-right">¥120,000</td>
+                                    <td class="text-right text-gray-300">0</td>
+                                </tr>
+                                <tr>
+                                    <td>
+                                        <div class="flex items-center gap-2">
+                                            <div class="w-1 h-4 bg-orange-500 rounded-full"></div>
+                                            <span class="font-medium">Food & Dining</span>
+                                        </div>
+                                    </td>
+                                    <td class="text-right text-gray-500">¥60,000</td>
+                                    <td class="text-right">¥45,000</td>
+                                    <td class="text-right text-green-600 font-medium">¥15,000</td>
+                                </tr>
+                                <tr>
+                                    <td>
+                                        <div class="flex items-center gap-2">
+                                            <div class="w-1 h-4 bg-purple-500 rounded-full"></div>
+                                            <span class="font-medium">Entertainment</span>
+                                        </div>
+                                    </td>
+                                    <td class="text-right text-gray-500">¥30,000</td>
+                                    <td class="text-right">¥5,000</td>
+                                    <td class="text-right text-green-600 font-medium">¥25,000</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- SETTINGS VIEW (New) -->
+                <div id="view-settings" class="hidden fade-in max-w-2xl mx-auto pt-4">
+                    
+                    <h2 class="text-sm font-bold text-gray-500 uppercase mb-3 pl-2">General</h2>
+                    <div class="inset-group shadow-sm">
+                        <div class="inset-row">
+                            <span>Theme</span>
+                            <div class="mac-segmented">
+                                <button>Light</button>
+                                <button>Dark</button>
+                                <button class="active">System</button>
+                            </div>
+                        </div>
+                        <div class="inset-row">
+                            <span>Language</span>
+                            <select class="bg-transparent text-right outline-none text-gray-600 text-sm cursor-pointer">
+                                <option>English (US)</option>
+                                <option>Japanese (日本語)</option>
+                            </select>
+                        </div>
+                        <div class="inset-row">
+                            <span>Currency</span>
+                            <select class="bg-transparent text-right outline-none text-gray-600 text-sm cursor-pointer">
+                                <option>JPY (¥)</option>
+                                <option>USD ($)</option>
+                                <option>EUR (€)</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <h2 class="text-sm font-bold text-gray-500 uppercase mb-3 pl-2 mt-8">Budget Configuration</h2>
+                    <div class="inset-group shadow-sm">
+                        <div class="inset-row">
+                            <span>Start of Month</span>
+                            <select class="bg-transparent text-right outline-none text-gray-600 text-sm cursor-pointer">
+                                <option>1st</option>
+                                <option>15th</option>
+                                <option>Custom...</option>
+                            </select>
+                        </div>
+                        <div class="inset-row">
+                            <span>Rollover Budget</span>
+                            <div class="mac-toggle on" onclick="this.classList.toggle('on')"><div class="mac-toggle-handle"></div></div>
+                        </div>
+                    </div>
+
+                    <h2 class="text-sm font-bold text-gray-500 uppercase mb-3 pl-2 mt-8">Sync & Privacy</h2>
+                    <div class="inset-group shadow-sm">
+                        <div class="inset-row">
+                            <div class="flex flex-col">
+                                <span>iCloud Sync</span>
+                                <span class="text-xs text-gray-400">Last synced: Just now</span>
+                            </div>
+                            <div class="mac-toggle on" onclick="this.classList.toggle('on')"><div class="mac-toggle-handle"></div></div>
+                        </div>
+                        <div class="inset-row cursor-pointer hover:bg-gray-50">
+                            <span class="text-red-500">Delete All Data</span>
+                        </div>
+                    </div>
+
+                </div>
+
+                <!-- VIEW: TRANSACTIONS -->
+                <div id="view-transactions" class="hidden fade-in max-w-5xl mx-auto">
+                    <div class="inset-group shadow-sm p-0">
+                        <table class="w-full mac-table">
+                            <thead>
+                                <tr>
+                                    <th>Date</th>
+                                    <th>Payee</th>
+                                    <th>Category</th>
+                                    <th class="text-right">Amount</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr>
+                                    <td class="text-gray-500">Oct 24</td>
+                                    <td class="font-medium">7-Eleven</td>
+                                    <td><span class="px-2 py-0.5 bg-gray-100 rounded text-xs">Snacks</span></td>
+                                    <td class="text-right">-¥1,200</td>
+                                </tr>
+                                <tr>
+                                    <td class="text-gray-500">Oct 23</td>
+                                    <td class="font-medium">Uniqlo</td>
+                                    <td><span class="px-2 py-0.5 bg-gray-100 rounded text-xs">Clothing</span></td>
+                                    <td class="text-right">-¥4,500</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+            </div>
+        </main>
+    </div>
+
+    <script>
+        lucide.createIcons();
+
+        function switchView(viewId) {
+            // Update Sidebar
+            document.querySelectorAll('.sidebar-item').forEach(el => el.classList.remove('active'));
+            const navItem = document.getElementById('nav-' + viewId);
+            if (navItem) navItem.classList.add('active');
+
+            // Hide Views
+            const views = ['dashboard', 'budget', 'settings', 'transactions'];
+            views.forEach(v => document.getElementById('view-' + v).classList.add('hidden'));
+            
+            // Accounts fallback to transactions for now
+            if (viewId.startsWith('account')) {
+                document.getElementById('view-transactions').classList.remove('hidden');
+                document.getElementById('view-title').textContent = "Account Details";
+            } else {
+                const target = document.getElementById('view-' + viewId);
+                if (target) target.classList.remove('hidden');
+                
+                const titles = {
+                    'dashboard': 'Dashboard',
+                    'budget': 'Budget Plan',
+                    'settings': 'Settings',
+                    'transactions': 'All Transactions'
+                };
+                document.getElementById('view-title').textContent = titles[viewId];
+            }
+        }
+
+        // Main Chart
+        const ctx = document.getElementById('mainChart').getContext('2d');
+        new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: ['1', '5', '10', '15', '20', '25', '30'],
+                datasets: [{
+                    label: 'Net Flow',
+                    data: [450000, 430000, 380000, 350000, 200000, 150000, 65000],
+                    borderColor: '#007AFF',
+                    backgroundColor: 'rgba(0, 122, 255, 0.1)',
+                    fill: true,
+                    tension: 0.4,
+                    pointRadius: 0
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { display: false } },
+                scales: {
+                    y: { display: false },
+                    x: { grid: { display: false }, ticks: { display: false } }
+                }
+            }
+        });
+    </script>
+</body>
+</html>

@@ -1,0 +1,1092 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ZeroSum - Budget & Expense Tracker</title>
+    
+    <!-- Fonts: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Icons: Lucide -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        border: "hsl(214.3 31.8% 91.4%)",
+                        input: "hsl(214.3 31.8% 91.4%)",
+                        ring: "hsl(222.2 47.4% 11.2%)",
+                        background: "hsl(0 0% 100%)",
+                        foreground: "hsl(222.2 47.4% 11.2%)",
+                        primary: {
+                            DEFAULT: "hsl(222.2 47.4% 11.2%)",
+                            foreground: "hsl(210 40% 98%)",
+                        },
+                        secondary: {
+                            DEFAULT: "hsl(210 40% 96.1%)",
+                            foreground: "hsl(222.2 47.4% 11.2%)",
+                        },
+                        destructive: {
+                            DEFAULT: "hsl(0 100% 50%)",
+                            foreground: "hsl(210 40% 98%)",
+                        },
+                        muted: {
+                            DEFAULT: "hsl(210 40% 96.1%)",
+                            foreground: "hsl(215.4 16.3% 46.9%)",
+                        },
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        ::-webkit-scrollbar { width: 8px; height: 8px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #e2e8f0; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #cbd5e1; }
+        
+        .card { @apply rounded-xl border border-border bg-white text-foreground shadow-sm; }
+        .input-field { @apply flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50; }
+        .btn { @apply inline-flex items-center justify-center whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 h-9 px-4 py-2; }
+        .btn-primary { @apply bg-primary text-primary-foreground shadow hover:bg-primary/90; }
+        .btn-secondary { @apply bg-secondary text-secondary-foreground shadow-sm hover:bg-secondary/80; }
+        .btn-ghost { @apply hover:bg-secondary hover:text-foreground; }
+        .tag { @apply inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2; }
+        
+        .tab-btn { @apply border-b-2 border-transparent px-4 py-2 text-sm font-medium text-muted-foreground hover:text-foreground transition-all; }
+        .tab-btn.active { @apply border-primary text-primary; }
+    </style>
+</head>
+<body class="bg-gray-50 text-foreground min-h-screen antialiased pb-20">
+
+    <!-- Navbar -->
+    <div class="border-b border-border bg-white sticky top-0 z-20">
+        <div class="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between">
+            <div class="flex items-center gap-2">
+                <i data-lucide="wallet" class="h-6 w-6 text-primary"></i>
+                <h1 class="text-xl font-bold tracking-tight">ZeroSum</h1>
+            </div>
+            
+            <!-- Navigation Tabs -->
+            <div class="hidden md:flex gap-4">
+                <button onclick="app.switchTab('dashboard')" id="nav-dashboard" class="tab-btn active">Dashboard</button>
+                <button onclick="app.switchTab('budget')" id="nav-budget" class="tab-btn">Budgeting</button>
+                <button onclick="app.switchTab('transactions')" id="nav-transactions" class="tab-btn">Transactions</button>
+                <button onclick="app.switchTab('networth')" id="nav-networth" class="tab-btn">Net Worth</button>
+            </div>
+
+            <div class="flex items-center gap-4">
+                <div class="flex items-center gap-2 bg-gray-100 rounded-md px-2">
+                    <i data-lucide="calendar" class="h-4 w-4 text-muted-foreground"></i>
+                    <input type="month" id="month-selector" class="bg-transparent border-none text-sm font-medium focus:ring-0 py-1" onchange="app.changeMonth(this.value)">
+                </div>
+                <button onclick="app.resetData()" class="text-xs text-muted-foreground hover:text-red-500 transition-colors">Reset</button>
+            </div>
+        </div>
+        <!-- Mobile Nav -->
+        <div class="md:hidden flex justify-around border-t border-gray-100 bg-white p-2">
+            <button onclick="app.switchTab('dashboard')" class="text-xs font-medium p-2 text-primary" id="mob-dashboard">Dash</button>
+            <button onclick="app.switchTab('budget')" class="text-xs font-medium p-2 text-muted-foreground" id="mob-budget">Plan</button>
+            <button onclick="app.switchTab('transactions')" class="text-xs font-medium p-2 text-muted-foreground" id="mob-transactions">Log</button>
+            <button onclick="app.switchTab('networth')" class="text-xs font-medium p-2 text-muted-foreground" id="mob-networth">Worth</button>
+        </div>
+    </div>
+
+    <main class="max-w-6xl mx-auto px-4 py-8">
+
+        <!-- VIEW: DASHBOARD -->
+        <div id="view-dashboard" class="space-y-8 animate-fade-in">
+            <!-- 1. Real Balance Card -->
+            <!-- Adjusted grid cols to 5 to fit all dashboard cards cleanly on large screens -->
+            <div class="grid gap-4 md:grid-cols-2 lg:grid-cols-5">
+                <div class="card p-6 col-span-2 bg-slate-900 text-white border-slate-800 relative overflow-hidden">
+                    <div class="absolute top-0 right-0 p-4 opacity-10">
+                        <i data-lucide="activity" class="h-32 w-32"></i>
+                    </div>
+                    <div class="relative z-10">
+                        <span class="text-sm font-medium text-slate-400">Current Balance (Actual)</span>
+                        <div class="flex items-baseline gap-2 mt-2">
+                            <span class="text-4xl font-bold tracking-tight" id="dash-balance">¥0</span>
+                        </div>
+                        <div class="mt-4 text-xs text-slate-400 flex gap-4">
+                            <span class="flex items-center gap-1"><i data-lucide="arrow-down-circle" class="h-3 w-3 text-green-400"></i> In: <span id="dash-in" class="text-white">¥0</span></span>
+                            <span class="flex items-center gap-1"><i data-lucide="arrow-up-circle" class="h-3 w-3 text-red-400"></i> Out: <span id="dash-out" class="text-white">¥0</span></span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Net Worth Summary Card -->
+                <div class="card p-6 flex flex-col justify-between">
+                    <span class="text-sm font-medium text-muted-foreground">Total Net Worth</span>
+                    <div class="mt-2">
+                        <div class="text-2xl font-bold" id="dash-networth">¥0</div>
+                        <div class="mt-2 text-xs text-muted-foreground flex justify-between">
+                            <span class="text-green-600">Assets: <span id="dash-assets">¥0</span></span>
+                            <span class="text-red-600">Debt: <span id="dash-debt">¥0</span></span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Budget Health (Restored) -->
+                <div class="card p-6 flex flex-col justify-between">
+                    <span class="text-sm font-medium text-muted-foreground">Budget Health</span>
+                    <div class="mt-2">
+                        <div class="flex justify-between text-xs mb-1">
+                            <span>Spent</span>
+                            <span id="dash-health-percent">0%</span>
+                        </div>
+                        <div class="h-2 w-full bg-secondary rounded-full overflow-hidden">
+                            <div id="dash-health-bar" class="h-full bg-primary transition-all duration-500" style="width: 0%"></div>
+                        </div>
+                        <div class="mt-2 text-xs text-muted-foreground" id="dash-health-text">
+                            You have spent ¥0 of your ¥0 planned budget.
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Income Accuracy -->
+                <div class="card p-6 flex flex-col justify-between">
+                    <span class="text-sm font-medium text-muted-foreground">Income Accuracy</span>
+                    <div class="mt-2">
+                        <div class="text-2xl font-bold" id="dash-income-diff">0%</div>
+                        <p class="text-xs text-muted-foreground mt-1" id="dash-income-text">Actual income matches planned.</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 2. Charts Section -->
+            <div class="grid gap-8 md:grid-cols-2">
+                <!-- Bar Chart: Budget vs Actual -->
+                <div class="card p-6">
+                    <h3 class="font-semibold mb-4 flex items-center gap-2"><i data-lucide="bar-chart-2" class="h-4 w-4"></i> Budget vs Actual</h3>
+                    <div class="relative h-64 w-full">
+                        <canvas id="chart-budget-actual"></canvas>
+                    </div>
+                </div>
+
+                <!-- Doughnut: Distribution -->
+                <div class="card p-6">
+                    <h3 class="font-semibold mb-4 flex items-center gap-2"><i data-lucide="pie-chart" class="h-4 w-4"></i> Spending Habits</h3>
+                    <div class="relative h-64 w-full">
+                        <canvas id="chart-distribution"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- VIEW: BUDGETING (PLANNING) -->
+        <div id="view-budget" class="hidden space-y-8 animate-fade-in">
+            <!-- Top Status Bar -->
+            <div class="card bg-gray-50 border-gray-200 p-4 sticky top-20 z-10 shadow-sm">
+                <div class="flex flex-col md:flex-row justify-between items-center gap-4">
+                    <div class="text-center md:text-left">
+                        <div class="text-xs text-muted-foreground uppercase tracking-wider font-semibold">Left to Budget</div>
+                        <div class="text-2xl font-bold" id="budget-left">¥0</div>
+                    </div>
+                    <div class="flex gap-8 text-sm text-center">
+                        <div>
+                            <div class="font-semibold text-gray-900" id="budget-expected-income">¥0</div>
+                            <div class="text-xs text-muted-foreground">Expected Income</div>
+                        </div>
+                        <div class="text-muted-foreground font-light text-xl">−</div>
+                        <div>
+                            <div class="font-semibold text-gray-900" id="budget-total-assigned">¥0</div>
+                            <div class="text-xs text-muted-foreground">Assigned</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="grid md:grid-cols-12 gap-8">
+                <!-- Income Planning -->
+                <div class="md:col-span-5 space-y-4">
+                    <div class="card h-full flex flex-col">
+                        <div class="p-6 border-b border-border bg-gray-50/50">
+                            <h2 class="font-semibold flex items-center gap-2"><i data-lucide="banknote" class="h-5 w-5"></i> Expected Income</h2>
+                            <p class="text-xs text-muted-foreground mt-1">Plan your expected salary and side hustles here.</p>
+                        </div>
+                        <div class="p-6 space-y-4 flex-grow">
+                            <div id="list-income-plan" class="space-y-2"></div>
+                        </div>
+                        <div class="p-4 border-t border-border mt-auto">
+                            <h4 class="text-xs font-semibold mb-2" id="header-income-form">Add Income Source</h4>
+                            <form id="form-income" onsubmit="app.saveIncomePlan(event)" class="flex gap-2">
+                                <input type="hidden" name="id_val">
+                                <div class="flex-grow flex gap-2">
+                                    <input type="text" name="name" placeholder="Source" class="input-field" required>
+                                    <select name="type" class="input-field w-24 text-xs">
+                                        <option value="fixed">Fixed</option>
+                                        <option value="variable">Variable</option>
+                                    </select>
+                                </div>
+                                <input type="number" name="amount" placeholder="Amount" class="input-field w-24" required min="0">
+                                <button type="submit" id="btn-save-income" class="btn btn-primary"><i data-lucide="plus" class="h-4 w-4"></i></button>
+                                <button type="button" id="btn-cancel-income" onclick="app.cancelEditIncome()" class="btn btn-ghost hidden"><i data-lucide="x" class="h-4 w-4"></i></button>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Expenses Planning -->
+                <div class="md:col-span-7 space-y-4">
+                    <div class="card">
+                        <div class="p-6 border-b border-border bg-gray-50/50">
+                            <h2 class="font-semibold flex items-center gap-2"><i data-lucide="layers" class="h-5 w-5"></i> Budget Categories</h2>
+                            <p class="text-xs text-muted-foreground mt-1">Assign your income to expenses, debts, and savings.</p>
+                        </div>
+                        <div class="p-6 space-y-6">
+                            <div id="list-categories-plan" class="space-y-3"></div>
+                            
+                            <div class="bg-gray-50 p-4 rounded-lg border border-border">
+                                <h4 class="text-xs font-semibold mb-2" id="header-category-form">Add New Category</h4>
+                                <form id="form-category" onsubmit="app.saveCategory(event)" class="flex gap-2 items-center">
+                                    <input type="hidden" name="id_val">
+                                    <div class="flex-grow flex gap-2">
+                                        <input type="text" name="name" placeholder="Name (e.g. Rent)" class="input-field" required>
+                                        <select name="type" class="input-field w-28 text-xs">
+                                            <option value="variable">Variable</option>
+                                            <option value="fixed">Fixed</option>
+                                            <option value="debt">Debt</option>
+                                            <option value="savings">Savings</option>
+                                        </select>
+                                    </div>
+                                    <input type="number" name="amount" placeholder="Budget" class="input-field w-24" required min="0">
+                                    <button type="submit" id="btn-save-category" class="btn btn-primary"><i data-lucide="plus" class="h-4 w-4"></i></button>
+                                    <button type="button" id="btn-cancel-category" onclick="app.cancelEditCategory()" class="btn btn-ghost hidden"><i data-lucide="x" class="h-4 w-4"></i></button>
+                                </form>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- VIEW: TRANSACTIONS (TRACKING) -->
+        <div id="view-transactions" class="hidden space-y-8 animate-fade-in">
+            <div class="grid md:grid-cols-12 gap-8">
+                <!-- Add Transaction Form -->
+                <div class="md:col-span-4">
+                    <div class="card sticky top-24">
+                        <div class="p-6 border-b border-border bg-slate-900 text-white rounded-t-xl flex justify-between items-center">
+                            <h2 class="font-semibold flex items-center gap-2" id="header-tx-form">
+                                <i data-lucide="plus-circle" class="h-5 w-5"></i>
+                                New Transaction
+                            </h2>
+                            <button id="btn-cancel-tx" onclick="app.cancelEditTransaction()" class="hidden text-slate-400 hover:text-white"><i data-lucide="x" class="h-4 w-4"></i></button>
+                        </div>
+                        <div class="p-6 bg-slate-900 text-white rounded-b-xl">
+                            <form id="form-transaction" onsubmit="app.saveTransaction(event)" class="space-y-4">
+                                <input type="hidden" name="id_val">
+                                <div class="grid grid-cols-2 gap-4">
+                                    <div class="space-y-1">
+                                        <label class="text-xs text-slate-400">Type</label>
+                                        <select name="type" id="tx-type" onchange="app.toggleCategorySelect(this.value)" class="input-field bg-slate-800 border-slate-700 text-white focus:ring-slate-500 h-9">
+                                            <option value="expense">Expense</option>
+                                            <option value="income">Income</option>
+                                        </select>
+                                    </div>
+                                    <div class="space-y-1">
+                                        <label class="text-xs text-slate-400">Amount (¥)</label>
+                                        <input type="number" name="amount" placeholder="0" class="input-field bg-slate-800 border-slate-700 text-white focus:ring-slate-500" required min="1">
+                                    </div>
+                                </div>
+                                
+                                <div class="space-y-1">
+                                    <label class="text-xs text-slate-400">Date</label>
+                                    <input type="date" name="date" id="tx-date" class="input-field bg-slate-800 border-slate-700 text-white focus:ring-slate-500" required>
+                                </div>
+
+                                <div class="space-y-1" id="tx-category-wrapper">
+                                    <label class="text-xs text-slate-400" id="tx-category-label">Category</label>
+                                    <select name="category" id="tx-category-select" class="input-field bg-slate-800 border-slate-700 text-white focus:ring-slate-500 h-9">
+                                        <!-- Options populated by JS -->
+                                    </select>
+                                </div>
+
+                                <div class="space-y-1">
+                                    <label class="text-xs text-slate-400">Description</label>
+                                    <input type="text" name="description" placeholder="e.g. Lunch, Paycheck" class="input-field bg-slate-800 border-slate-700 text-white focus:ring-slate-500">
+                                </div>
+                                <button type="submit" id="btn-save-tx" class="btn bg-white text-slate-900 hover:bg-slate-200 w-full font-semibold">
+                                    Add Transaction
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- History -->
+                <div class="md:col-span-8">
+                    <div class="card">
+                        <div class="p-6 border-b border-border flex justify-between items-center">
+                            <h2 class="font-semibold">Transaction History</h2>
+                            <div class="text-xs text-muted-foreground">This Month</div>
+                        </div>
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-sm text-left">
+                                <thead class="text-xs text-muted-foreground bg-gray-50/50">
+                                    <tr>
+                                        <th class="px-6 py-3 font-medium">Date</th>
+                                        <th class="px-6 py-3 font-medium">Type</th>
+                                        <th class="px-6 py-3 font-medium">Description</th>
+                                        <th class="px-6 py-3 font-medium text-right">Amount</th>
+                                        <th class="px-6 py-3 w-10"></th>
+                                    </tr>
+                                </thead>
+                                <tbody id="list-transactions" class="divide-y divide-border">
+                                    <!-- Populated by JS -->
+                                </tbody>
+                            </table>
+                            <div id="empty-transactions" class="hidden p-12 text-center text-muted-foreground text-sm">
+                                No transactions logged for this month yet.
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- VIEW: NET WORTH (NEW) -->
+        <div id="view-networth" class="hidden space-y-8 animate-fade-in">
+            <div class="card bg-blue-50 border-blue-100 p-4">
+                <div class="flex items-start gap-3">
+                    <i data-lucide="info" class="h-5 w-5 text-blue-600 mt-0.5"></i>
+                    <div class="text-sm text-blue-800">
+                        <p class="font-semibold">How tracking works:</p>
+                        <p>To automatically update your Debt or Savings balance, create a <strong>Budget Category</strong> with the exact same name as your account here. Expenses logged to that category will adjust the balance below.</p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="grid md:grid-cols-2 gap-8">
+                <!-- Assets / Savings -->
+                <div class="space-y-4">
+                    <div class="card">
+                        <div class="p-6 border-b border-border bg-gray-50/50">
+                            <h2 class="font-semibold flex items-center gap-2"><i data-lucide="piggy-bank" class="h-5 w-5 text-green-600"></i> Savings & Assets</h2>
+                        </div>
+                        <div class="p-6 space-y-4">
+                            <div id="list-assets" class="space-y-3"></div>
+                            
+                            <div class="pt-4 border-t border-border">
+                                <h4 class="text-xs font-semibold mb-2">Add Asset Account</h4>
+                                <form onsubmit="app.addNetWorthItem(event, 'asset')" class="flex gap-2">
+                                    <input type="text" name="name" placeholder="Name (e.g. Emergency Fund)" class="input-field flex-grow" required>
+                                    <input type="number" name="balance" placeholder="Start Bal." class="input-field w-24" required min="0">
+                                    <button type="submit" class="btn btn-primary"><i data-lucide="plus" class="h-4 w-4"></i></button>
+                                </form>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Liabilities / Debt -->
+                <div class="space-y-4">
+                    <div class="card">
+                        <div class="p-6 border-b border-border bg-gray-50/50">
+                            <h2 class="font-semibold flex items-center gap-2"><i data-lucide="credit-card" class="h-5 w-5 text-red-600"></i> Debts & Liabilities</h2>
+                        </div>
+                        <div class="p-6 space-y-4">
+                            <div id="list-liabilities" class="space-y-3"></div>
+                            
+                            <div class="pt-4 border-t border-border">
+                                <h4 class="text-xs font-semibold mb-2">Add Debt Account</h4>
+                                <form onsubmit="app.addNetWorthItem(event, 'liability')" class="flex gap-2">
+                                    <input type="text" name="name" placeholder="Name (e.g. Car Loan)" class="input-field flex-grow" required>
+                                    <input type="number" name="balance" placeholder="Start Bal." class="input-field w-24" required min="0">
+                                    <button type="submit" class="btn btn-primary"><i data-lucide="plus" class="h-4 w-4"></i></button>
+                                </form>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+    </main>
+
+    <script>
+        const Utils = {
+            formatCurrency: (amount) => {
+                return new Intl.NumberFormat('ja-JP', { style: 'currency', currency: 'JPY' }).format(amount);
+            },
+            generateId: () => {
+                return Date.now().toString(36) + Math.random().toString(36).substr(2);
+            },
+            getToday: () => {
+                return new Date().toISOString().split('T')[0];
+            },
+            getCurrentMonth: () => {
+                return new Date().toISOString().slice(0, 7); // YYYY-MM
+            },
+            getPreviousMonth: (currentMonth) => {
+                const [year, month] = currentMonth.split('-').map(Number);
+                const date = new Date(year, month - 2); 
+                return date.toISOString().slice(0, 7);
+            }
+        };
+
+        const createEmptyMonth = () => ({
+            incomePlanned: [], 
+            categories: [
+                { id: 'c1', name: 'Rent/Housing', type: 'fixed', allocated: 0 },
+                { id: 'c2', name: 'Groceries', type: 'variable', allocated: 0 },
+                { id: 'c3', name: 'Transport', type: 'variable', allocated: 0 },
+            ],
+            transactions: [],
+            // Net Worth Tracking (Start Balances for this month)
+            assets: [],     // { id, name, startBalance }
+            liabilities: [] // { id, name, startBalance }
+        });
+
+        const app = {
+            currentMonth: null,
+            data: null,
+            activeTab: 'dashboard',
+            charts: {}, 
+
+            init() {
+                this.currentMonth = Utils.getCurrentMonth();
+                document.getElementById('month-selector').value = this.currentMonth;
+                document.getElementById('tx-date').value = Utils.getToday();
+                
+                this.loadMonth(this.currentMonth);
+                this.switchTab('dashboard');
+                
+                // Initial dropdown setup
+                this.toggleCategorySelect('expense');
+            },
+
+            // --- Navigation ---
+            switchTab(tabName) {
+                this.activeTab = tabName;
+                
+                ['dashboard', 'budget', 'transactions', 'networth'].forEach(t => {
+                    const view = document.getElementById(`view-${t}`);
+                    if(view) view.classList.add('hidden');
+                    
+                    const btn = document.getElementById(`nav-${t}`);
+                    if(btn) {
+                        if (t === tabName) btn.classList.add('active');
+                        else btn.classList.remove('active');
+                    }
+                    const mobBtn = document.getElementById(`mob-${t}`);
+                    if(mobBtn) {
+                        if (t === tabName) mobBtn.classList.replace('text-muted-foreground', 'text-primary');
+                        else mobBtn.classList.replace('text-primary', 'text-muted-foreground');
+                    }
+                });
+
+                document.getElementById(`view-${tabName}`).classList.remove('hidden');
+                
+                this.render(); 
+            },
+
+            changeMonth(monthStr) {
+                if(!monthStr) return;
+                this.currentMonth = monthStr;
+                this.loadMonth(monthStr);
+            },
+
+            // --- Data Management ---
+            loadMonth(month) {
+                const storageKey = `budget_v3_${month}`; 
+                const stored = localStorage.getItem(storageKey);
+
+                if (stored) {
+                    this.data = JSON.parse(stored);
+                    // Migration check
+                    if(!this.data.assets) this.data.assets = [];
+                    if(!this.data.liabilities) this.data.liabilities = [];
+                } else {
+                    this.data = this.createMonthWithCarryOver(month);
+                }
+                this.render();
+            },
+
+            createMonthWithCarryOver(newMonth) {
+                const prevMonthStr = Utils.getPreviousMonth(newMonth);
+                const prevDataJSON = localStorage.getItem(`budget_v3_${prevMonthStr}`);
+                
+                let newData = createEmptyMonth();
+
+                if (prevDataJSON) {
+                    const prevData = JSON.parse(prevDataJSON);
+                    
+                    // Copy Categories
+                    newData.categories = prevData.categories.map(cat => ({
+                        ...cat,
+                        allocated: cat.type === 'fixed' || cat.type === 'debt' ? cat.allocated : 0
+                    }));
+                    
+                    // Copy Income
+                    if (prevData.incomePlanned) {
+                         newData.incomePlanned = prevData.incomePlanned.map(inc => ({
+                             ...inc,
+                             amount: inc.type === 'fixed' ? inc.amount : 0
+                         }));
+                    }
+
+                    // Carry Over Net Worth
+                    if (prevData.assets) {
+                        newData.assets = prevData.assets.map(asset => {
+                            const relatedTx = prevData.transactions.filter(t => 
+                                t.type === 'expense' && 
+                                prevData.categories.find(c => c.id === t.categoryId)?.name === asset.name
+                            );
+                            const totalDeposits = relatedTx.reduce((sum, t) => sum + t.amount, 0);
+                            return { ...asset, startBalance: asset.startBalance + totalDeposits };
+                        });
+                    }
+                    if (prevData.liabilities) {
+                        newData.liabilities = prevData.liabilities.map(debt => {
+                            const relatedTx = prevData.transactions.filter(t => 
+                                t.type === 'expense' && 
+                                prevData.categories.find(c => c.id === t.categoryId)?.name === debt.name
+                            );
+                            const totalPayments = relatedTx.reduce((sum, t) => sum + t.amount, 0);
+                            return { ...debt, startBalance: Math.max(0, debt.startBalance - totalPayments) };
+                        });
+                    }
+                }
+                return newData;
+            },
+
+            save() {
+                localStorage.setItem(`budget_v3_${this.currentMonth}`, JSON.stringify(this.data));
+                this.render();
+            },
+
+            resetData() {
+                if(confirm(`Reset data for ${this.currentMonth}?`)) {
+                    localStorage.removeItem(`budget_v3_${this.currentMonth}`);
+                    this.loadMonth(this.currentMonth);
+                }
+            },
+
+            // --- NET WORTH ACTIONS ---
+            addNetWorthItem(e, type) {
+                e.preventDefault();
+                const form = e.target;
+                const name = form.name.value;
+                const balance = parseInt(form.balance.value);
+                
+                const item = { id: Utils.generateId(), name, startBalance: balance };
+                
+                if (type === 'asset') this.data.assets.push(item);
+                else this.data.liabilities.push(item);
+
+                form.reset();
+                this.save();
+            },
+
+            deleteNetWorthItem(id, type) {
+                if(confirm("Delete this account?")) {
+                    if (type === 'asset') this.data.assets = this.data.assets.filter(a => a.id !== id);
+                    else this.data.liabilities = this.data.liabilities.filter(l => l.id !== id);
+                    this.save();
+                }
+            },
+
+            getAccountCurrentBalance(item, type) {
+                const cat = this.data.categories.find(c => c.name === item.name);
+                let change = 0;
+                
+                if (cat) {
+                    const txs = this.data.transactions.filter(t => t.categoryId === cat.id && t.type === 'expense');
+                    change = txs.reduce((sum, t) => sum + t.amount, 0);
+                }
+
+                if (type === 'asset') {
+                    return item.startBalance + change;
+                } else {
+                    return Math.max(0, item.startBalance - change);
+                }
+            },
+
+            // --- INCOME ACTIONS ---
+            saveIncomePlan(e) {
+                e.preventDefault();
+                const form = e.target;
+                const id = form.id_val.value;
+                const name = form.name.value;
+                const type = form.type.value; 
+                const amount = parseInt(form.amount.value);
+
+                if (id) {
+                    const index = this.data.incomePlanned.findIndex(i => i.id === id);
+                    if (index !== -1) {
+                        this.data.incomePlanned[index] = { ...this.data.incomePlanned[index], name, type, amount };
+                    }
+                } else {
+                    this.data.incomePlanned.push({ id: Utils.generateId(), name, type, amount });
+                }
+                
+                this.cancelEditIncome();
+                this.save();
+            },
+
+            editIncomePlan(id) {
+                const item = this.data.incomePlanned.find(i => i.id === id);
+                if (!item) return;
+                const form = document.getElementById('form-income');
+                form.id_val.value = item.id;
+                form.name.value = item.name;
+                form.type.value = item.type || 'variable';
+                form.amount.value = item.amount;
+                
+                document.getElementById('header-income-form').textContent = "Edit Income Source";
+                document.getElementById('btn-save-income').innerHTML = '<i data-lucide="save" class="h-4 w-4"></i>';
+                document.getElementById('btn-cancel-income').classList.remove('hidden');
+            },
+
+            cancelEditIncome() {
+                const form = document.getElementById('form-income');
+                form.reset();
+                form.id_val.value = '';
+                document.getElementById('header-income-form').textContent = "Add Income Source";
+                document.getElementById('btn-save-income').innerHTML = '<i data-lucide="plus" class="h-4 w-4"></i>';
+                document.getElementById('btn-cancel-income').classList.add('hidden');
+            },
+
+            deleteIncomePlan(id) {
+                this.data.incomePlanned = this.data.incomePlanned.filter(i => i.id !== id);
+                this.save();
+            },
+
+            // --- CATEGORY ACTIONS ---
+            saveCategory(e) {
+                e.preventDefault();
+                const form = e.target;
+                const id = form.id_val.value;
+                const name = form.name.value;
+                const type = form.type.value;
+                const amount = parseInt(form.amount.value);
+
+                if (id) {
+                    const index = this.data.categories.findIndex(c => c.id === id);
+                    if (index !== -1) {
+                        this.data.categories[index] = { ...this.data.categories[index], name, type, allocated: amount };
+                    }
+                } else {
+                    this.data.categories.push({ id: Utils.generateId(), name, type, allocated: amount });
+                }
+                this.cancelEditCategory();
+                this.save();
+            },
+
+            editCategory(id) {
+                const item = this.data.categories.find(c => c.id === id);
+                if (!item) return;
+                const form = document.getElementById('form-category');
+                form.id_val.value = item.id;
+                form.name.value = item.name;
+                form.type.value = item.type;
+                form.amount.value = item.allocated;
+
+                document.getElementById('header-category-form').textContent = "Edit Category";
+                document.getElementById('btn-save-category').innerHTML = '<i data-lucide="save" class="h-4 w-4"></i>';
+                document.getElementById('btn-cancel-category').classList.remove('hidden');
+            },
+
+            cancelEditCategory() {
+                const form = document.getElementById('form-category');
+                form.reset();
+                form.id_val.value = '';
+                document.getElementById('header-category-form').textContent = "Add New Category";
+                document.getElementById('btn-save-category').innerHTML = '<i data-lucide="plus" class="h-4 w-4"></i>';
+                document.getElementById('btn-cancel-category').classList.add('hidden');
+            },
+
+            deleteCategory(id) {
+                if(confirm("Delete this category?")) {
+                    this.data.categories = this.data.categories.filter(c => c.id !== id);
+                    this.save();
+                }
+            },
+
+            // --- TRANSACTION ACTIONS ---
+            toggleCategorySelect(type) {
+                const wrapper = document.getElementById('tx-category-wrapper');
+                const select = document.getElementById('tx-category-select');
+                const label = document.getElementById('tx-category-label');
+
+                select.innerHTML = '<option value="" disabled selected>Select ' + (type === 'income' ? 'Source' : 'Category') + '</option>';
+                
+                // Switch items based on type
+                let items = [];
+                if (type === 'income') {
+                    items = this.data.incomePlanned;
+                    label.textContent = "Income Source";
+                } else {
+                    items = this.data.categories;
+                    label.textContent = "Category";
+                }
+
+                items.forEach(item => {
+                    const opt = document.createElement('option');
+                    opt.value = item.id;
+                    opt.textContent = item.name;
+                    select.appendChild(opt);
+                });
+
+                // Enable and require selection
+                wrapper.classList.remove('opacity-50', 'pointer-events-none');
+                select.required = true;
+            },
+
+            saveTransaction(e) {
+                e.preventDefault();
+                const form = e.target;
+                const id = form.id_val.value;
+                const type = form.type.value;
+                const amount = parseInt(form.amount.value);
+                const date = form.date.value;
+                const description = form.description.value || (type === 'income' ? 'Income' : 'Expense');
+                const categoryId = form.category.value; // Capture ID for both
+
+                if (id) {
+                    const index = this.data.transactions.findIndex(t => t.id === id);
+                    if (index !== -1) {
+                        this.data.transactions[index] = { id, date, type, amount, categoryId, description };
+                    }
+                } else {
+                    this.data.transactions.unshift({ id: Utils.generateId(), date, type, amount, categoryId, description });
+                }
+
+                this.cancelEditTransaction();
+                this.save();
+            },
+
+            editTransaction(id) {
+                const item = this.data.transactions.find(t => t.id === id);
+                if (!item) return;
+
+                const form = document.getElementById('form-transaction');
+                form.id_val.value = item.id;
+                form.type.value = item.type;
+                form.amount.value = item.amount;
+                form.date.value = item.date;
+                form.description.value = item.description;
+
+                this.toggleCategorySelect(item.type);
+                if (item.categoryId) {
+                    form.category.value = item.categoryId;
+                }
+
+                document.getElementById('header-tx-form').innerHTML = '<i data-lucide="edit-3" class="h-5 w-5"></i> Edit Transaction';
+                document.getElementById('btn-save-tx').textContent = "Update Transaction";
+                document.getElementById('btn-cancel-tx').classList.remove('hidden');
+            },
+
+            cancelEditTransaction() {
+                const form = document.getElementById('form-transaction');
+                form.reset();
+                form.id_val.value = '';
+                form.date.value = Utils.getToday(); 
+                this.toggleCategorySelect('expense'); 
+                
+                document.getElementById('header-tx-form').innerHTML = '<i data-lucide="plus-circle" class="h-5 w-5"></i> New Transaction';
+                document.getElementById('btn-save-tx').textContent = "Add Transaction";
+                document.getElementById('btn-cancel-tx').classList.add('hidden');
+            },
+
+            deleteTransaction(id) {
+                if(confirm("Delete this transaction?")) {
+                    this.data.transactions = this.data.transactions.filter(t => t.id !== id);
+                    this.save();
+                }
+            },
+
+            // --- CHART RENDERING ---
+            renderCharts(expenseTx) {
+                if (this.activeTab !== 'dashboard') return;
+
+                const labels = this.data.categories.map(c => c.name);
+                const plannedData = this.data.categories.map(c => c.allocated);
+                const actualData = this.data.categories.map(c => {
+                    return expenseTx.filter(t => t.categoryId === c.id).reduce((sum, t) => sum + t.amount, 0);
+                });
+                
+                const bgColors = [
+                    '#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899', '#6366f1'
+                ];
+
+                const ctxBar = document.getElementById('chart-budget-actual');
+                if (this.charts.bar) this.charts.bar.destroy();
+                this.charts.bar = new Chart(ctxBar, {
+                    type: 'bar',
+                    data: {
+                        labels: labels,
+                        datasets: [
+                            { label: 'Planned', data: plannedData, backgroundColor: '#e2e8f0', borderRadius: 4 },
+                            { label: 'Actual', data: actualData, backgroundColor: '#1e293b', borderRadius: 4 }
+                        ]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: { legend: { position: 'top' } },
+                        scales: { y: { beginAtZero: true, grid: { display: false } }, x: { grid: { display: false } } }
+                    }
+                });
+
+                const ctxDoughnut = document.getElementById('chart-distribution');
+                if (this.charts.doughnut) this.charts.doughnut.destroy();
+                this.charts.doughnut = new Chart(ctxDoughnut, {
+                    type: 'doughnut',
+                    data: {
+                        labels: labels,
+                        datasets: [{
+                            data: actualData,
+                            backgroundColor: bgColors,
+                            borderWidth: 0
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: { legend: { display: false } },
+                        cutout: '70%'
+                    }
+                });
+            },
+
+            // --- RENDER LOGIC ---
+            render() {
+                // 1. CALCULATIONS
+                const totalIncomePlanned = this.data.incomePlanned.reduce((s, i) => s + i.amount, 0);
+                const totalBudgeted = this.data.categories.reduce((s, c) => s + c.allocated, 0);
+                const leftToBudget = totalIncomePlanned - totalBudgeted;
+
+                const incomeTx = this.data.transactions.filter(t => t.type === 'income');
+                const expenseTx = this.data.transactions.filter(t => t.type === 'expense');
+                
+                const totalIncomeActual = incomeTx.reduce((s, t) => s + t.amount, 0);
+                const totalExpenseActual = expenseTx.reduce((s, t) => s + t.amount, 0);
+                const currentBalance = totalIncomeActual - totalExpenseActual;
+
+                // Net Worth Calculations
+                let totalAssets = 0;
+                let totalDebt = 0;
+                
+                if (this.data.assets) {
+                    totalAssets = this.data.assets.reduce((sum, item) => sum + this.getAccountCurrentBalance(item, 'asset'), 0);
+                }
+                if (this.data.liabilities) {
+                    totalDebt = this.data.liabilities.reduce((sum, item) => sum + this.getAccountCurrentBalance(item, 'liability'), 0);
+                }
+
+                // --- UPDATE DASHBOARD ---
+                if (this.activeTab === 'dashboard') {
+                    document.getElementById('dash-balance').textContent = Utils.formatCurrency(currentBalance);
+                    document.getElementById('dash-in').textContent = Utils.formatCurrency(totalIncomeActual);
+                    document.getElementById('dash-out').textContent = Utils.formatCurrency(totalExpenseActual);
+                    
+                    document.getElementById('dash-networth').textContent = Utils.formatCurrency(totalAssets - totalDebt);
+                    document.getElementById('dash-assets').textContent = Utils.formatCurrency(totalAssets);
+                    document.getElementById('dash-debt').textContent = Utils.formatCurrency(totalDebt);
+
+                    // Budget Health
+                    const percentSpent = totalBudgeted > 0 ? Math.round((totalExpenseActual / totalBudgeted) * 100) : 0;
+                    document.getElementById('dash-health-percent').textContent = `${percentSpent}%`;
+                    document.getElementById('dash-health-bar').style.width = `${Math.min(percentSpent, 100)}%`;
+                    document.getElementById('dash-health-bar').className = `h-full transition-all duration-500 ${percentSpent > 100 ? 'bg-red-500' : 'bg-primary'}`;
+                    document.getElementById('dash-health-text').textContent = `You have spent ${Utils.formatCurrency(totalExpenseActual)} of your ${Utils.formatCurrency(totalBudgeted)} planned budget.`;
+
+                    // Income Diff
+                    const incomeDiff = totalIncomeActual - totalIncomePlanned;
+                    document.getElementById('dash-income-diff').textContent = Utils.formatCurrency(incomeDiff);
+                    document.getElementById('dash-income-diff').className = `text-2xl font-bold ${incomeDiff >= 0 ? 'text-green-600' : 'text-red-500'}`;
+                    document.getElementById('dash-income-text').textContent = incomeDiff >= 0 
+                        ? "You've earned more than planned!" 
+                        : "Actual income is lower than planned.";
+
+                    this.renderCharts(expenseTx);
+                }
+
+                // --- UPDATE BUDGET TAB ---
+                if (this.activeTab === 'budget') {
+                    // Top Bar
+                    const budgetLeftEl = document.getElementById('budget-left');
+                    budgetLeftEl.textContent = Utils.formatCurrency(leftToBudget);
+                    budgetLeftEl.className = `text-2xl font-bold ${leftToBudget === 0 ? 'text-green-600' : (leftToBudget > 0 ? 'text-green-600' : 'text-red-600')}`;
+                    document.getElementById('budget-expected-income').textContent = Utils.formatCurrency(totalIncomePlanned);
+                    document.getElementById('budget-total-assigned').textContent = Utils.formatCurrency(totalBudgeted);
+
+                    // Income List
+                    const incList = document.getElementById('list-income-plan');
+                    incList.innerHTML = '';
+                    this.data.incomePlanned.forEach(inc => {
+                        const tagColor = inc.type === 'fixed' ? 'bg-blue-100 text-blue-700' : 'bg-amber-100 text-amber-700';
+                        incList.innerHTML += `
+                            <div class="flex justify-between items-center text-sm p-3 bg-white border border-border rounded-lg group">
+                                <div class="flex items-center gap-2">
+                                    <span class="tag ${tagColor} capitalize">${inc.type || 'variable'}</span>
+                                    <span class="font-medium">${inc.name}</span>
+                                </div>
+                                <div class="flex items-center gap-2">
+                                    <span class="font-semibold">${Utils.formatCurrency(inc.amount)}</span>
+                                    <button onclick="app.editIncomePlan('${inc.id}')" class="opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-blue-500"><i data-lucide="pencil" class="h-4 w-4"></i></button>
+                                    <button onclick="app.deleteIncomePlan('${inc.id}')" class="opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-red-500"><i data-lucide="trash-2" class="h-4 w-4"></i></button>
+                                </div>
+                            </div>
+                        `;
+                    });
+
+                    // Categories List
+                    const catList = document.getElementById('list-categories-plan');
+                    catList.innerHTML = '';
+                    this.data.categories.forEach(cat => {
+                        let tagColor = 'bg-gray-100 text-gray-700';
+                        if (cat.type === 'fixed') tagColor = 'bg-blue-100 text-blue-700';
+                        if (cat.type === 'variable') tagColor = 'bg-amber-100 text-amber-700';
+                        if (cat.type === 'debt') tagColor = 'bg-red-100 text-red-700';
+                        if (cat.type === 'savings') tagColor = 'bg-green-100 text-green-700';
+                        
+                        catList.innerHTML += `
+                            <div class="flex justify-between items-center text-sm p-3 bg-white border border-border rounded-lg group">
+                                <div class="flex items-center gap-2">
+                                    <span class="tag ${tagColor} capitalize">${cat.type}</span>
+                                    <span class="font-medium">${cat.name}</span>
+                                </div>
+                                <div class="flex items-center gap-2">
+                                    <span class="font-semibold">${Utils.formatCurrency(cat.allocated)}</span>
+                                    <button onclick="app.editCategory('${cat.id}')" class="opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-blue-500"><i data-lucide="pencil" class="h-4 w-4"></i></button>
+                                    <button onclick="app.deleteCategory('${cat.id}')" class="opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-red-500"><i data-lucide="trash-2" class="h-4 w-4"></i></button>
+                                </div>
+                            </div>
+                        `;
+                    });
+                }
+
+                // --- UPDATE NET WORTH TAB ---
+                if (this.activeTab === 'networth') {
+                    // Assets List
+                    const assetList = document.getElementById('list-assets');
+                    assetList.innerHTML = '';
+                    if (this.data.assets) {
+                        this.data.assets.forEach(asset => {
+                            const currentVal = this.getAccountCurrentBalance(asset, 'asset');
+                            const diff = currentVal - asset.startBalance;
+                            assetList.innerHTML += `
+                                <div class="flex justify-between items-center text-sm p-3 bg-white border border-border rounded-lg group">
+                                    <div>
+                                        <div class="font-medium">${asset.name}</div>
+                                        <div class="text-xs text-muted-foreground">Start: ${Utils.formatCurrency(asset.startBalance)}</div>
+                                    </div>
+                                    <div class="flex items-center gap-3">
+                                        <div class="text-right">
+                                            <div class="font-bold text-green-600">${Utils.formatCurrency(currentVal)}</div>
+                                            ${diff > 0 ? `<div class="text-[10px] text-green-500">+${Utils.formatCurrency(diff)} this month</div>` : ''}
+                                        </div>
+                                        <button onclick="app.deleteNetWorthItem('${asset.id}', 'asset')" class="opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-red-500"><i data-lucide="trash-2" class="h-4 w-4"></i></button>
+                                    </div>
+                                </div>
+                            `;
+                        });
+                    }
+
+                    // Liabilities List
+                    const liabList = document.getElementById('list-liabilities');
+                    liabList.innerHTML = '';
+                    if (this.data.liabilities) {
+                        this.data.liabilities.forEach(liab => {
+                            const currentVal = this.getAccountCurrentBalance(liab, 'liability');
+                            const diff = liab.startBalance - currentVal;
+                            liabList.innerHTML += `
+                                <div class="flex justify-between items-center text-sm p-3 bg-white border border-border rounded-lg group">
+                                    <div>
+                                        <div class="font-medium">${liab.name}</div>
+                                        <div class="text-xs text-muted-foreground">Start: ${Utils.formatCurrency(liab.startBalance)}</div>
+                                    </div>
+                                    <div class="flex items-center gap-3">
+                                        <div class="text-right">
+                                            <div class="font-bold text-red-600">${Utils.formatCurrency(currentVal)}</div>
+                                            ${diff > 0 ? `<div class="text-[10px] text-green-500">-${Utils.formatCurrency(diff)} this month</div>` : ''}
+                                        </div>
+                                        <button onclick="app.deleteNetWorthItem('${liab.id}', 'liability')" class="opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-red-500"><i data-lucide="trash-2" class="h-4 w-4"></i></button>
+                                    </div>
+                                </div>
+                            `;
+                        });
+                    }
+                }
+
+                // --- UPDATE TRANSACTIONS TAB ---
+                if (this.activeTab === 'transactions') {
+                    // We ensure dropdown reflects current selection state in render if needed, 
+                    // but mostly rely on 'toggleCategorySelect' being called on change/init.
+                    // If the list of categories/income changed elsewhere, we should refresh the active dropdown.
+                    const typeSelect = document.getElementById('tx-type');
+                    if (typeSelect) this.toggleCategorySelect(typeSelect.value);
+
+                    const txTable = document.getElementById('list-transactions');
+                    const emptyMsg = document.getElementById('empty-transactions');
+                    txTable.innerHTML = '';
+
+                    if (this.data.transactions.length === 0) {
+                        emptyMsg.classList.remove('hidden');
+                    } else {
+                        emptyMsg.classList.add('hidden');
+                        this.data.transactions.forEach(tx => {
+                            const isInc = tx.type === 'income';
+                            
+                            // Resolve Category Name
+                            let catName = 'Uncategorized';
+                            if (isInc) {
+                                catName = this.data.incomePlanned.find(i => i.id === tx.categoryId)?.name || 'General Income';
+                            } else {
+                                catName = this.data.categories.find(c => c.id === tx.categoryId)?.name || 'Uncategorized';
+                            }
+                            
+                            txTable.innerHTML += `
+                                <tr class="group hover:bg-gray-50/80 transition-colors">
+                                    <td class="px-6 py-3 whitespace-nowrap text-muted-foreground">${tx.date}</td>
+                                    <td class="px-6 py-3">
+                                        <span class="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${isInc ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'}">
+                                            ${tx.type}
+                                        </span>
+                                        ${catName !== 'Uncategorized' && catName !== 'General Income' ? `<div class="text-xs text-muted-foreground mt-1">${catName}</div>` : ''}
+                                    </td>
+                                    <td class="px-6 py-3 font-medium">${tx.description}</td>
+                                    <td class="px-6 py-3 text-right font-medium ${isInc ? 'text-green-600' : 'text-red-600'}">
+                                        ${isInc ? '+' : '-'}${Utils.formatCurrency(tx.amount)}
+                                    </td>
+                                    <td class="px-6 py-3 text-right">
+                                        <div class="flex items-center justify-end gap-2">
+                                            <button onclick="app.editTransaction('${tx.id}')" class="opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-blue-500 transition-opacity"><i data-lucide="pencil" class="h-4 w-4"></i></button>
+                                            <button onclick="app.deleteTransaction('${tx.id}')" class="opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-red-600 transition-opacity"><i data-lucide="x" class="h-4 w-4"></i></button>
+                                        </div>
+                                    </td>
+                                </tr>
+                            `;
+                        });
+                    }
+                }
+
+                lucide.createIcons();
+            }
+        };
+
+        window.app = app;
+        window.onload = () => app.init();
+
+    </script>
+</body>
+</html>
